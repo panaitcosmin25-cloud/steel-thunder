@@ -36,7 +36,7 @@ button.p{background:linear-gradient(180deg,#ffc24d,#f08c00);color:#1a1000;border
 // Multiplayer relay: every player talks to public MQTT-over-WebSocket brokers (works through home routers and firewalls, unlike peer-to-peer WebRTC).
 // The game keeps its own "room" interface: join(name) -> {peers(), presence(patch)}.
 if(window.mqtt){let stop=null;
-const BROKERS=window.MQTT_BROKERS||['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+const BROKERS=window.MQTT_BROKERS||['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://public:public@public.cloud.shiftr.io:443'];
 const join=name=>new Promise(done=>{
  if(stop)stop();
  window.mpErr='';
