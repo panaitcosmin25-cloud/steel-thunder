@@ -1866,6 +1866,7 @@ return {count:TANKS.length,build:i=>createTank(TANKS[i]),loopPose:evalStadiumLoo
 })();
 </script>
 <script src="tanks.js"></script>
+<script src="sounds.js"></script>
 <script>
 
 
@@ -1985,7 +1986,13 @@ pgm.setIndex(pq.index);pgm.setAttribute('position',pq.attributes.position);pgm.s
 const pMesh=new T.Mesh(pgm,new T.ShaderMaterial({uniforms:{map:{value:tex},fogColor:{value:sc.fog.color},fN:{value:sc.fog.near},fF:{value:sc.fog.far}},vertexShader:'attribute vec3 aO;attribute vec3 aC;attribute vec2 aA;uniform float fN;varying vec2 vU;varying vec3 vC;varying float vO;varying float vF;uniform float fF;void main(){vU=uv;vC=aC;vO=aA.y;vec4 mv=modelViewMatrix*vec4(aO,1.0);mv.xy+=position.xy*aA.x;vF=smoothstep(fN,fF,-mv.z);gl_Position=projectionMatrix*mv;}',fragmentShader:'uniform sampler2D map;uniform vec3 fogColor;varying vec2 vU;varying vec3 vC;varying float vO;varying float vF;void main(){vec4 t=texture2D(map,vU);gl_FragColor=vec4(mix(vC*t.rgb,fogColor,vF),t.a*vO);}',transparent:true,depthWrite:false}));pMesh.frustumCulled=false;sc.add(pMesh);
 const rv=k=>new T.Vector3((R()-.5)*k,(R()-.5)*k,(R()-.5)*k);
 function fx(p,r){for(let i=0;i<12;i++){pt(p,rv(r*3),0xff9030,r*.8,.5,1.5);pt(p,rv(r*2),0x333333,r*1.1,1.8,2.5,.6)}}
-let AC,EN,ENG;const NBF=[];let nbi=0;
+let AC,EN,ENG;
+// recorded sounds from sounds.js, decoded at load
+const SFX={};
+(()=>{const d=new OfflineAudioContext(1,1,44100);for(const k in window.SOUNDS||{}){const bin=atob(SOUNDS[k].split(',')[1]),a=Uint8Array.from(bin,c=>c.charCodeAt(0));d.decodeAudioData(a.buffer).then(b=>SFX[k]=b).catch(e=>console.warn(k,e))}})();
+// blend the tail into the head so a recording loops without a click
+function seamless(b){const x=Math.min(b.sampleRate*.25|0,b.length>>2),n=b.length-x,out=AC.createBuffer(b.numberOfChannels,n,b.sampleRate);for(let c=0;c<b.numberOfChannels;c++){const s=b.getChannelData(c),d=out.getChannelData(c);d.set(s.subarray(0,n));for(let i=0;i<x;i++){const k=i/x;d[i]=s[i]*Math.sqrt(k)+s[n+i]*Math.sqrt(1-k)}}return out}
+const NBF=[];let nbi=0;
 function nbuf(){const k=nbi++&3;if(NBF[k])return NBF[k];const n=AC.sampleRate*.6|0,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(R()*2-1)*Math.pow(1-i/n,3);return NBF[k]=b}
 function snd(v,f){try{AC=AC||new AudioContext();const b=nbuf();const s=AC.createBufferSource(),g=AC.createGain(),q=AC.createBiquadFilter();q.frequency.value=f;g.gain.value=Math.min(1,v)*VOL;s.buffer=b;s.connect(q);q.connect(g);outp(g);s.start()}catch(e){}}
 // stereo loop builder: indices wrap, so the loop has no seam
@@ -1997,15 +2004,13 @@ function engStart(){try{AC=AC||new AudioContext();engStop();const out=AC.createG
 const motor=mkLoop(2,(d,n,sr)=>{for(let k=0;k<20;k++){const at=k*n/20|0,f=k%2?78:96;let ph=0;for(let i=0;i<sr*.09;i++){const t=i/sr;ph+=6.283*(f+90*Math.exp(-t/.012))/sr;d[(at+i)%n]+=Math.sin(ph)*Math.min(1,i/60)*Math.exp(-t/.028)*(k%4?.8:1)}}});
 const gear=mkLoop(2,(d,n,sr)=>{for(let k=0;k<16;k++){const at=k*n/16|0,f=k%2?520:390;for(let i=0;i<sr*.05;i++){const t=i/sr;d[(at+i)%n]+=Math.sin(6.283*f*t)*Math.exp(-t/.012)*.5}}});
 const layer=(buf,freq,vol)=>{const o=AC.createBufferSource(),f=AC.createBiquadFilter(),gn=AC.createGain();o.buffer=buf;o.loop=true;f.frequency.value=freq;gn.gain.value=vol;o.connect(f);f.connect(gn);gn.connect(out);o.start();ENS.push(o);return{o,f,gn}};
-const M=layer(motor,420,1),R2=layer(gear,3200,0);
-const tb=AC.createOscillator(),tg=AC.createGain();tb.type='sine';tb.frequency.value=420;tg.gain.value=0;tb.connect(tg);tg.connect(out);tb.start();ENS.push(tb);
-EN={stop:engStop,frequency:{set value(v){const t=AC.currentTime,load=Math.max(0,Math.min(1,(v-34)/48)),sp=P?Math.min(1,Math.abs(P.v)/14):0;
-M.o.playbackRate.setTargetAtTime(.82+load*.85,t,.25);M.f.frequency.setTargetAtTime(380+load*1500,t,.2);M.gn.gain.setTargetAtTime(.8+load*.5,t,.2);
-R2.o.playbackRate.setTargetAtTime(.6+sp*.9,t,.2);R2.gn.gain.setTargetAtTime(sp*.75,t,.15);
-tb.frequency.setTargetAtTime(380+load*1100,t,.4);tg.gain.setTargetAtTime(.002+load*load*.012,t,.4)}}};
+const M=layer(SFX.idle?seamless(SFX.idle):motor,2500,1),R2=layer(SFX.rev?seamless(SFX.rev):gear,6000,0);
+EN={stop:engStop,frequency:{set value(v){const t=AC.currentTime,load=Math.max(0,Math.min(1,(v-34)/48)),sp=P?Math.min(1,Math.abs(P.v)/14):0,mix=Math.max(load,sp);
+M.o.playbackRate.setTargetAtTime(.9+load*.3,t,.25);M.f.frequency.setTargetAtTime(2500+load*5000,t,.2);M.gn.gain.setTargetAtTime(1-mix*.7,t,.2);
+R2.o.playbackRate.setTargetAtTime(.75+mix*.45,t,.2);R2.gn.gain.setTargetAtTime(mix*.9,t,.15)}}};
 ENG={gain:{set value(v){out.gain.value=v*4.6}}};
 if(!ENI)ENI=setInterval(()=>{if(!P||!P.alive||AC.state!=='running')return;const s=Math.abs(P.v);if(s<1)return;LP=null;play('link',Math.min(.12,.03+s*.006))},140);
-['gun','boom','clang','pen'].forEach((k,j)=>setTimeout(()=>{const c=SB[k]||(SB[k]=[]);if(!c.length)c.push(render(k))},200+j*250))}catch(e){console.warn(e)}}
+['boom'].forEach((k,j)=>setTimeout(()=>{const c=SB[k]||(SB[k]=[]);if(!c.length)c.push(render(k))},200+j*250))}catch(e){console.warn(e)}}
 // ---- v3: audio bus (pan, echo, muffle), shell tracers, dramatic impacts, crew voices
 let LP=null,LPt=0,slowT=0,MB=null;
 const ZAX=new T.Vector3(0,0,1),IV=new T.Vector3(),IU=new T.Vector3(),RT3=new T.Vector3();
@@ -2044,19 +2049,20 @@ if(kind=='clunk'){blip(1,300,190,.05,0,0,0,1);blip(1.1,520,330,.07,.15,0,0,1);pu
 if(kind=='link'){blip(1,900,520,.018)}
 let mx=0;for(let i=0;i<N;i++){d[i]=Math.tanh(d[i]*.9);mx=Math.max(mx,Math.abs(d[i]))}for(let i=0;i<N;i++)d[i]*=.9/(mx||1);return b}
 // far sounds arrive late and lose their highs, as through real air
-function play(kind,v){v=Math.min(1,v);if(v<.03)return;try{bus();const c=SB[kind]||(SB[kind]=[]),b=c.length<3?c[c.push(render(kind))-1]:c[Math.random()*3|0],s=AC.createBufferSource(),q=AC.createBiquadFilter(),gn=AC.createGain();
-const m=LP&&P&&performance.now()-LPt<40?P.root.position.distanceTo(LP):0;s.buffer=b;s.playbackRate.value=.93+Math.random()*.14;q.frequency.value=(600+v*v*17000)/(1+m/130);gn.gain.value=v*VOL;s.connect(q);q.connect(gn);outp(gn);s.start(AC.currentTime+Math.min(1.5,m/343))}catch(e){}}
+const REC={cannon:['cannon',.55,1],heavy:['heavy',1,1],heavy129:['heavy129',1,1],clang:['thud',.7,1.15],pen:['thud',1,.85]};
+function play(kind,v){v=Math.min(1,v);if(v<.03)return;try{bus();const c=SB[kind]||(SB[kind]=[]),r=REC[kind],rb=r&&SFX[r[0]],b=rb||(c.length<3?c[c.push(render(/cannon|heavy/.test(kind)?'gun':kind))-1]:c[Math.random()*c.length|0]),s=AC.createBufferSource(),q=AC.createBiquadFilter(),gn=AC.createGain();
+const m=LP&&P&&performance.now()-LPt<40?P.root.position.distanceTo(LP):0;s.buffer=b;s.playbackRate.value=(.93+Math.random()*.14)*(rb?r[2]:1);q.frequency.value=(600+v*v*17000)/(1+m/130);gn.gain.value=v*VOL*(rb?r[1]:1);s.connect(q);q.connect(gn);outp(gn);s.start(AC.currentTime+Math.min(1.5,m/343))}catch(e){}}
 // wind, distant artillery, turret motor and track squeal
 let AMB,TUY=0;
-function ambience(){if(AMB||!MB)return;const n=AC.sampleRate*4,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);let y=0;for(let i=0;i<n;i++){y+=.02*(Math.random()*2-1-y);d[i]=y*3*(.6+.4*Math.sin(6.283*i/n))}
+function ambience(){if(AMB||!MB||(window.SOUNDS&&!SFX.distant))return;const n=AC.sampleRate*4,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);let y=0;for(let i=0;i<n;i++){y+=.02*(Math.random()*2-1-y);d[i]=y*3*(.6+.4*Math.sin(6.283*i/n))}
 const w=AC.createBufferSource(),wg=AC.createGain();w.buffer=b;w.loop=true;wg.gain.value=0;w.connect(wg);wg.connect(MB.lp);w.start();
-const m=AC.createOscillator(),f=AC.createBiquadFilter(),mg=AC.createGain();m.type='sawtooth';m.frequency.value=130;f.frequency.value=700;mg.gain.value=0;m.connect(f);f.connect(mg);mg.connect(MB.lp);m.start();AMB={wg,mg}}
-setInterval(()=>{if(!MB||!AC||AC.state!=='running')return;ambience();const on=P&&P.alive,t=AC.currentTime;AMB.wg.gain.setTargetAtTime(on?.09*VOL:0,t,.8);
+const m=AC.createOscillator(),f=AC.createBiquadFilter(),mg=AC.createGain();m.type='sawtooth';m.frequency.value=130;f.frequency.value=700;mg.gain.value=0;m.connect(f);f.connect(mg);mg.connect(MB.lp);m.start();let dg;if(SFX.distant){const ds=AC.createBufferSource();dg=AC.createGain();ds.buffer=seamless(SFX.distant);ds.loop=true;dg.gain.value=0;ds.connect(dg);dg.connect(MB.lp);ds.start()}AMB={wg,mg,dg}}
+setInterval(()=>{if(!MB||!AC||AC.state!=='running')return;ambience();if(!AMB)return;const on=P&&P.alive,t=AC.currentTime;AMB.wg.gain.setTargetAtTime(on?.09*VOL:0,t,.8);if(AMB.dg&&!on)AMB.dg.gain.setTargetAtTime(0,t,.8);
 const y=on&&P.tu?P.tu.rotation.y:TUY,turning=Math.abs(y-TUY)>.004;TUY=y;AMB.mg.gain.setTargetAtTime(on&&turning?.05*VOL:0,t,.06);
 if(!on)return;LP=null;
-if(Math.random()<.012){nz(.14,'lowpass',260,60,1.6);nz(.08,'lowpass',180,50,1.2,.5)}
+if(AMB.dg)AMB.dg.gain.setTargetAtTime(.22*VOL,t,1);
 if(Math.abs(P.v)>2&&Math.random()<.04)tone(.09,1500+Math.random()*900,900,.18,'triangle')},100);
-const gunSnd=v=>play('gun',v),clang=v=>play('clang',v),zing=v=>play('zing',v),penSnd=v=>play('pen',v),bigBoom=v=>play('boom',v);
+const gunSnd=(v,t)=>play(t&&t.vh.nm=='IS-2'?'heavy129':t&&t.vh.d=='Heavy tank'?'heavy':'cannon',v),clang=v=>play('clang',v),zing=v=>play('zing',v),penSnd=v=>play('pen',v),bigBoom=v=>play('boom',v);
 const whip=v=>{snd(v*.8,7000);tone(v*.6,2800,650,.16,'triangle')},
 uiTick=v=>{LP=null;tone(v,2700,2300,.07,'triangle')},
 radioClick=()=>{LP=null;snd(.05,2800)};
@@ -2241,7 +2247,7 @@ function flash(p,li=3,ms=60){const l=FLP[flI++%FLP.length];l.position.copy(p);l.
 function fire(t,err=.003){if(t.pl)err=.0004+.0028*Math.min(1,Math.abs(t.v)/6);if(t.rl>0||!t.alive)return;if(t.am[t.sel]<=0){if(t.pl)log('<span style="color:#ffcc66">Out of '+t.vh.am[t.sel].n+'</span>');return}
 const a=t.vh.am[t.sel];if(t.barrelDamaged)err*=4;t.am[t.sel]--;t.la=a.n;t.rl=rt(t);t.rec=1;t.kick=1;if(t.pl)P.st.sh++;const p=new T.Vector3(),d=new T.Vector3();t.mz.getWorldPosition(p);t.gun.getWorldDirection(d);d.add(rv(err*2)).normalize();
 const m=new T.Mesh(SHG,SHM);m.add(mkTracer(a));sc.add(m);SH.push({p,v:d.multiplyScalar(a.v*(t.pl?.995+R()*.01:.97+R()*.06)),a,o:t,m,age:0,igt:0,org:p.clone()});
-if(MP&&t===P)mpShot(p,SH[SH.length-1].v,t.sel);fx(p,1.5);flash(p);gunSnd(dist(p)*1.3);if(t.pl){shake=.6;gunnerFire()}}
+if(MP&&t===P)mpShot(p,SH[SH.length-1].v,t.sel);fx(p,1.5);flash(p);gunSnd(dist(p)*1.3,t);if(t.pl){shake=.6;gunnerFire()}}
 // ---- motion & AI
 const TMN=3200,TMW=[[1.32,.42],[1.44,.48],[1.48,.64],[1.38,.54]],tmU={value:0},tmA=new T.InstancedBufferAttribute(new Float32Array(TMN*2),2),tmG=new T.PlaneGeometry(1,1).rotateX(-PI/2),
 tmT=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(30,22,13,.34)';x.fillRect(0,0,64,64);x.fillStyle='rgba(30,22,13,.62)';x.fillRect(2,0,5,64);x.fillRect(57,0,5,64);
@@ -2585,7 +2591,7 @@ if(!t){if(!s.a){seen.add(pe.peer);continue}t=mkTank(s.x,s.z,clamp(s.vi|0,0,VEH.l
 seen.add(pe.peer);if(s.sm&&s.sm.n>t.seenM){t.seenM=s.sm.n;CL.push({x:s.sm.x,y:H(s.sm.x,s.sm.z),z:s.sm.z,e:2.5})}t.nm=String(s.n||'Pilot').slice(0,14);t.team=rl;
 if(t.alive){const p=t.root.position,k=Math.min(1,dt*10);p.x+=(s.x-p.x)*k;p.z+=(s.z-p.z)*k;t.yaw+=wr(s.y-t.yaw)*k;t.tyaw+=wr(s.ty-t.tyaw)*k;t.gp=s.gp;t.v=s.s;trk(t);t.hp=s.h/100*t.vh.hp;
 if(!s.a){const by=s.lk===myPeer?P:rem.get(s.lk)||null;if(by===P&&rl)kills++;kill(t,1,by)}}
-if(s.sf&&s.sf.n>t.seenS){t.seenS=s.sf.n;const f=s.sf,p=new T.Vector3(f.p[0],f.p[1],f.p[2]),m=new T.Mesh(SHG,SHM);sc.add(m);SH.push({p,v:new T.Vector3(f.v[0],f.v[1],f.v[2]),a:t.vh.am[f.a|0]||t.vh.am[0],o:t,m,age:0,igt:0,org:p.clone()});t.rec=1;t.kick=1;fx(p,1.5);gunSnd(dist(p)*1.3)}
+if(s.sf&&s.sf.n>t.seenS){t.seenS=s.sf.n;const f=s.sf,p=new T.Vector3(f.p[0],f.p[1],f.p[2]),m=new T.Mesh(SHG,SHM);sc.add(m);SH.push({p,v:new T.Vector3(f.v[0],f.v[1],f.v[2]),a:t.vh.am[f.a|0]||t.vh.am[0],o:t,m,age:0,igt:0,org:p.clone()});t.rec=1;t.kick=1;fx(p,1.5);gunSnd(dist(p)*1.3,t)}
 if(s.ht&&s.ht.n>t.seenH){t.seenH=s.ht.n;if(s.ht.to===myPeer){hmk(s.ht.k);P.st.hit++;if(s.ht.k)P.st.pen++;if(s.ht.r)mpXray(t,s.ht.r)}}}
 for(const[id,t]of rem)if(!seen.has(id)){mpGone(t);rem.delete(id)}
 $h('sl1').textContent=k0;$h('sr1').textContent=k1;$h('bA').style.transform=`scaleX(${Math.min(1,k0/WIN)})`;$h('bE').style.transform=`scaleX(${Math.min(1,k1/WIN)})`;
