@@ -2049,19 +2049,20 @@ if(kind=='link'){blip(1,900,520,.018)}
 let mx=0;for(let i=0;i<N;i++){d[i]=Math.tanh(d[i]*.9);mx=Math.max(mx,Math.abs(d[i]))}for(let i=0;i<N;i++)d[i]*=.9/(mx||1);return b}
 // far sounds arrive late and lose their highs, as through real air
 const REC={boom:['ex',.9,1],zing:['ric',1,1],cannon:['cannon',.55,1],heavy:['heavy',1,1],heavy129:['heavy129',1,1],clang:['thud',.7,1.15],pen:['thud',1,.85]};
-function play(kind,v){v=Math.min(1,v);if(v<.03)return;try{bus();const c=SB[kind]||(SB[kind]=[]),r=REC[kind],rb=r&&SFX[r[0]=='ric'?'ric'+(1+(Math.random()*2|0)):r[0]=='ex'?'ex'+(1+(Math.random()*3|0)):r[0]],b=rb||(c.length<3?c[c.push(render(/cannon|heavy/.test(kind)?'gun':kind))-1]:c[Math.random()*c.length|0]),s=AC.createBufferSource(),q=AC.createBiquadFilter(),gn=AC.createGain();
-const m=LP&&P&&performance.now()-LPt<40?P.root.position.distanceTo(LP):0;s.buffer=b;s.playbackRate.value=(.93+Math.random()*.14)*(rb?r[2]:1);q.frequency.value=(600+v*v*17000)/(1+m/130);gn.gain.value=v*VOL*(rb?r[1]:1);s.connect(q);q.connect(gn);outp(gn);s.start(AC.currentTime+Math.min(1.5,m/343))}catch(e){}}
+let VOICES=0;
+function play(kind,v){v=Math.min(1,v);if(v<.03||(VOICES>=8&&v<.6)||VOICES>=14)return;try{bus();const c=SB[kind]||(SB[kind]=[]),r=REC[kind],rb=r&&SFX[r[0]=='ric'?'ric'+(1+(Math.random()*2|0)):r[0]=='ex'?'ex'+(1+(Math.random()*3|0)):r[0]],b=rb||(c.length<3?c[c.push(render(/cannon|heavy/.test(kind)?'gun':kind))-1]:c[Math.random()*c.length|0]),s=AC.createBufferSource(),q=AC.createBiquadFilter(),gn=AC.createGain();
+const m=LP&&P&&performance.now()-LPt<40?P.root.position.distanceTo(LP):0;s.buffer=b;s.playbackRate.value=(.93+Math.random()*.14)*(rb?r[2]:1);q.frequency.value=(600+v*v*17000)/(1+m/130);gn.gain.value=v*VOL*(rb?r[1]:1);s.connect(q);q.connect(gn);outp(gn);s.start(AC.currentTime+Math.min(1.5,m/343));VOICES++;s.onended=()=>{VOICES--;gn.disconnect()}}catch(e){}}
 // wind, distant artillery, turret motor and track squeal
 let AMB,TUY=0,MGT=0;
 function ambience(){if(AMB||!MB||(window.SOUNDS&&!SFX.distant))return;const n=AC.sampleRate*4,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);let y=0;for(let i=0;i<n;i++){y+=.02*(Math.random()*2-1-y);d[i]=y*3*(.6+.4*Math.sin(6.283*i/n))}
 const w=AC.createBufferSource(),wg=AC.createGain();w.buffer=b;w.loop=true;wg.gain.value=0;w.connect(wg);wg.connect(MB.lp);w.start();
 const m=AC.createOscillator(),f=AC.createBiquadFilter(),mg=AC.createGain();m.type='sawtooth';m.frequency.value=130;f.frequency.value=700;mg.gain.value=0;m.connect(f);f.connect(mg);mg.connect(MB.lp);m.start();let dg;if(SFX.distant){const ds=AC.createBufferSource();dg=AC.createGain();ds.buffer=seamless(SFX.distant);ds.loop=true;dg.gain.value=0;ds.connect(dg);dg.connect(MB.lp);ds.start()}AMB={wg,mg,dg}}
-setInterval(()=>{if(!MB||!AC||AC.state!=='running')return;ambience();if(!AMB)return;const on=P&&P.alive,t=AC.currentTime;AMB.wg.gain.setTargetAtTime(on?.15*VOL:0,t,.8);if(AMB.dg&&!on)AMB.dg.gain.setTargetAtTime(0,t,.8);
+setInterval(()=>{if(!MB||!AC||AC.state!=='running')return;ambience();if(!AMB)return;const on=P&&P.alive,t=AC.currentTime;AMB.wg.gain.setTargetAtTime(on?.11*VOL:0,t,.8);if(AMB.dg&&!on)AMB.dg.gain.setTargetAtTime(0,t,.8);
 const y=on&&P.tu?P.tu.rotation.y:TUY,turning=Math.abs(y-TUY)>.004;TUY=y;AMB.mg.gain.setTargetAtTime(on&&turning?.05*VOL:0,t,.06);
 if(!on)return;LP=null;
-if(AMB.dg)AMB.dg.gain.setTargetAtTime(.55*VOL,t,1);
+if(AMB.dg)AMB.dg.gain.setTargetAtTime(.38*VOL,t,1);
 // a far-off machine gun burst every 10 to 25 seconds
-if(SFX.mg&&t>MGT){if(MGT){const s=AC.createBufferSource(),q=AC.createBiquadFilter(),g=AC.createGain();s.buffer=SFX.mg;s.playbackRate.value=.92+Math.random()*.16;q.type='lowpass';q.frequency.value=3500;g.gain.value=.5*VOL;s.connect(q);q.connect(g);g.connect(MB.lp);s.start()}MGT=t+10+Math.random()*15}},100);
+if(SFX.mg&&t>MGT){if(MGT){const s=AC.createBufferSource(),q=AC.createBiquadFilter(),g=AC.createGain();s.buffer=SFX.mg;s.playbackRate.value=.92+Math.random()*.16;q.type='lowpass';q.frequency.value=3500;g.gain.value=.38*VOL;s.connect(q);q.connect(g);g.connect(MB.lp);s.start()}MGT=t+10+Math.random()*15}},100);
 const gunSnd=(v,t)=>play(t&&t.vh.nm=='IS-2'?'heavy129':t&&t.vh.d=='Heavy tank'?'heavy':'cannon',v),clang=v=>play('clang',v),zing=v=>play('zing',v),penSnd=v=>play('pen',v),bigBoom=v=>play('boom',v);
 const whip=v=>{snd(v*.8,7000);tone(v*.6,2800,650,.16,'triangle')},
 uiTick=v=>{LP=null;tone(v,2700,2300,.07,'triangle')},
